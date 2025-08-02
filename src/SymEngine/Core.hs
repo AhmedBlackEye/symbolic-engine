@@ -2,7 +2,7 @@
 -- {-# LANGUAGE ViewPatterns #-}
 -- {-# LANGUAGE InstanceSigs #-}
 
-module SymEngine.Core() where
+module SymEngine.Core where
 
 import Data.Ratio (denominator, numerator)
 import Data.List (intercalate)
@@ -19,7 +19,7 @@ data Expr
   | Fun Function
   -- | Deriv Expr Symbol
   -- | Integ Expr Symbol
-
+  
   deriving (Eq, Show)
 
 data Constant = Pi | E deriving (Eq, Ord, Show)
@@ -69,7 +69,7 @@ instance Ord Expr where
   compare (Fun _) (Var _) =  GT
   compare (Var a) (Var b) = compare a b
 
-  compare a b 
+  compare a b
     = case compare b a of
       LT -> GT
       EQ -> EQ
@@ -95,9 +95,9 @@ instance Floating Expr where
   sin = Fun . Sin
   cos = Fun . Cos
   tan e = sin e / cos e
-  log e = Fun (LogBase (Const E) e) 
+  log e = Fun (LogBase (Const E) e)
   logBase base arg = Fun (LogBase base arg)
-  
+
   asin = error "asin not implemented"
   acos = error "acos not implemented"
   atan = error "atan not implemented"
@@ -107,7 +107,7 @@ instance Floating Expr where
   acosh = error "acosh not implemented"
   atanh = error "atanh not implemented"
 
-class Pretty a where 
+class Pretty a where
   pretty :: a -> String
 
 instance Pretty Constant where
@@ -133,9 +133,9 @@ instance Pretty Expr where
     where
       prettyExpr :: Expr -> String
       prettyExpr = prettyExpr' 0
-      
+
       prettyExpr' :: Int -> Expr -> String
-      prettyExpr' parentPrec expr = 
+      prettyExpr' parentPrec expr =
         let currPrec = precedence expr
             result = case expr of
               Val r -> prettyRational r
@@ -148,8 +148,25 @@ instance Pretty Expr where
         in if parentPrec >= currPrec
            then "(" <> result <> ")"
            else result
-      
+
       prettyRational :: Rational -> String
       prettyRational r
         | denominator r == 1 = show (numerator r)
         | otherwise = "(" <> show (numerator r) <> "/" <> show (denominator r) <> ")"
+
+emap :: (Expr -> Expr) -> Expr -> Expr
+emap f (Val r) = f (Val r)
+emap f (Var v) = f (Var v)
+emap f (Const c) = f (Const c)
+emap f (Add es) = f (Add (map (emap f) es))
+emap f (Mul es) = f (Mul (map (emap f) es))
+emap f (Pow e1 e2) = f (Pow (emap f e1) (emap f e2))
+emap f (Fun fun) = f (Fun (emapFun f fun))
+
+emapFun :: (Expr -> Expr) -> Function -> Function
+emapFun f (Sin e) = Sin (emap f e)
+emapFun f (Cos e) = Cos (emap f e)
+emapFun f (LogBase b x) = LogBase (emap f b) (emap f x)
+
+isInt :: Rational -> Bool
+isInt r = denominator r == 1
