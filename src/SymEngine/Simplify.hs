@@ -4,6 +4,7 @@ module SymEngine.Simplify (simplify, simplify') where
 
 import Data.Maybe (listToMaybe)
 import Data.Ratio (numerator)
+import SymEngine.Calculus (diffN, integrate, integrateFrom)
 import SymEngine.Core
 
 mergeWith :: ([Expr] -> [Expr]) -> [Expr] -> [Expr] -> [Expr]
@@ -106,6 +107,10 @@ simplify' expr@(Pow base expo) = case (base, expo) of
   (Mul es, Val r) | isInt r -> simplify' $ Mul [simplify' (e ** Val r) | e <- es]
   (e1, Fun (LogBase e2 e3)) | e1 == e2 -> e3
   _ -> expr
+simplify' (DerivN x n e) = diffN x n e
+simplify' (Integ x range e) = case range of
+  Just bounds -> integrateFrom x bounds e
+  Nothing -> integrate x e
 simplify' (Fun f) = simplifyFun f
   where
     simplifyFun :: Function -> Expr

@@ -1,11 +1,13 @@
 {-# LANGUAGE PatternSynonyms #-}
+
 -- {-# LANGUAGE ViewPatterns #-}
 -- {-# LANGUAGE InstanceSigs #-}
 
 module SymEngine.Core where
 
-import Data.Ratio (denominator, numerator)
 import Data.List (intercalate)
+import Data.Ratio (denominator, numerator)
+import GHC.Natural (Natural)
 
 type Symbol = String
 
@@ -16,10 +18,9 @@ data Expr
   | Add [Expr]
   | Mul [Expr]
   | Pow Expr Expr -- Pow base exponent
+  | DerivN Symbol Natural Expr
+  | Integ Symbol (Maybe (Expr, Expr)) Expr
   | Fun Function
-  -- | Deriv Expr Symbol
-  -- | Integ Expr Symbol
-  
   deriving (Eq, Show)
 
 data Constant = Pi | E deriving (Eq, Ord, Show)
@@ -34,6 +35,15 @@ pattern Recip e = Pow e (Val (-1))
 
 pattern Exp :: Expr -> Expr
 pattern Exp e = Pow (Const E) e
+
+pattern Deriv :: Symbol -> Expr -> Expr
+pattern Deriv x e = DerivN x 1 e
+
+pattern IndefInteg :: Symbol -> Expr -> Expr
+pattern IndefInteg x e = Integ x Nothing e
+
+pattern DefInteg :: Symbol -> Expr -> Expr -> Expr -> Expr
+pattern DefInteg x a b e = Integ x (Just (a, b)) e
 
 add :: Expr -> Expr -> Expr
 add (Add xs) (Add ys) = Add (xs ++ ys)
@@ -57,24 +67,35 @@ instance Ord Expr where
   compare e@(Mul _) e'@(Var _) = compare e (Mul [e'])
   compare e@(Mul _) e'@(Add _) = compare e (Mul [e'])
   compare e@(Mul _) e'@(Pow _ _) = compare e (Mul [e'])
+  compare e@(Mul _) e'@(DerivN _ _ _) = compare e (Mul [e'])
+  compare e@(Mul _) e'@(Integ _ _ _) = compare e (Mul [e'])
   compare e@(Mul _) e'@(Fun _) = compare e (Mul [e'])
-  compare (Pow b e) (Pow b' e') = compare [b, e] [b', e']
+  compare (Pow b e) (Pow b' e') = compare (b, e) (b', e')
   compare e@(Pow _ _) e'@(Var _) = compare e (Pow e' 1)
   compare e@(Pow _ _) e'@(Add _) = compare e (Pow e' 1)
+  compare e@(Pow _ _) e'@(DerivN _ _ _) = compare e (Pow e' 1)
+  compare e@(Pow _ _) e'@(Integ _ _ _) = compare e (Pow e' 1)
   compare e@(Pow _ _) e'@(Fun _) = compare e (Pow e' 1)
   compare (Add as) (Add bs) = compare (reverse as) (reverse bs)
   compare e@(Add _) e'@(Var _) = compare e (Add [e'])
+  compare e@(Add _) e'@(DerivN _ _ _) = compare e (Add [e'])
+  compare e@(Add _) e'@(Integ _ _ _) = compare e (Add [e'])
   compare e@(Add _) e'@(Fun _) = compare e (Add [e'])
-  compare (Fun f1) (Fun f2) = compare f1 f2
-  compare (Fun _) (Var _) =  GT
   compare (Var a) (Var b) = compare a b
-
-  compare a b
-    = case compare b a of
+  compare (Var _) (DerivN _ _ _) = LT
+  compare (Var _) (Integ _ _ _) = LT
+  compare (Var _) (Fun _) = LT
+  compare (DerivN x n e) (DerivN y m e') = compare (x, n, e) (y, m, e')
+  compare (DerivN _ _ _) (Integ _ _ _) = LT
+  compare (DerivN _ _ _) (Fun _) = LT
+  compare (Integ x range e) (Integ y range' e') = compare (x, range, e) (y, range', e')
+  compare (Integ _ _ _) (Fun _) = LT
+  compare (Fun f1) (Fun f2) = compare f1 f2
+  compare a b =
+    case compare b a of
       LT -> GT
       EQ -> EQ
       GT -> LT
-
 
 instance Num Expr where
   (+) = add
@@ -121,7 +142,6 @@ instance Pretty Function where
   pretty (LogBase (Val 10) expo) = "log(" ++ pretty expo ++ ")"
   pretty (LogBase base expo) = "log(" ++ pretty base ++ ", " ++ pretty expo ++ ")"
 
-
 precedence :: Expr -> Int
 precedence (Add _) = 20
 precedence (Mul _) = 30
@@ -144,10 +164,16 @@ instance Pretty Expr where
               Add as -> intercalate " + " (prettyExpr' currPrec <$> as)
               Mul as -> intercalate " * " (prettyExpr' currPrec <$> as)
               Pow base expo -> prettyExpr' (currPrec + 1) base <> "^" <> prettyExpr' currPrec expo
+              DerivN x n e -> case n of
+                1 -> "d/d" <> show x <> "(" <> pretty e <> ")"
+                _ -> "d^" <> show n <> "/d" <> show x <> "^" <> show n <> "(" <> pretty e <> ")"
+              Integ x range e -> case range of
+                Nothing -> "∫(" <> pretty e <> ") d" <> show x
+                Just (a, b) -> "∫[" <> pretty a <> ", " <> pretty b <> "](" <> pretty e <> ") d" <> show x <> " "
               Fun f -> pretty f
-        in if parentPrec >= currPrec
-           then "(" <> result <> ")"
-           else result
+         in if parentPrec >= currPrec
+              then "(" <> result <> ")"
+              else result
 
       prettyRational :: Rational -> String
       prettyRational r
@@ -161,6 +187,10 @@ emap f (Const c) = f (Const c)
 emap f (Add es) = f (Add (map (emap f) es))
 emap f (Mul es) = f (Mul (map (emap f) es))
 emap f (Pow e1 e2) = f (Pow (emap f e1) (emap f e2))
+emap f (DerivN x n e) = f (DerivN x n (emap f e))
+emap f (Integ x range e) = case range of
+  Nothing -> f (Integ x Nothing (emap f e))
+  Just (a, b) -> f (Integ x (Just (emap f a, emap f b)) (emap f e))
 emap f (Fun fun) = f (Fun (emapFun f fun))
 
 emapFun :: (Expr -> Expr) -> Function -> Function
