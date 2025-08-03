@@ -4,8 +4,8 @@ module SymEngine.Simplify (simplify, simplify') where
 
 import Data.Maybe (listToMaybe)
 import Data.Ratio (numerator)
-import SymEngine.Calculus (diffN, integrate, integrateFrom)
 import SymEngine.Core
+import Numeric.Natural (Natural)
 
 mergeWith :: ([Expr] -> [Expr]) -> [Expr] -> [Expr] -> [Expr]
 mergeWith _ ps [] = ps
@@ -152,3 +152,25 @@ exactLog base r
   where
     approx = round $ logBase (fromRational base :: Double) (fromRational r)
     candidates = [approx - 2 .. approx + 2]
+
+-------------------------------- Calculus --------------------------------
+
+diffN :: Symbol -> Natural -> Expr -> Expr
+diffN = undefined
+
+diff' :: Symbol -> Expr -> Expr
+diff' = undefined
+-- diff' _ (Val _) = 0
+-- diff' x (Var y)
+--   | x == y = 1
+--   | otherwise = 0
+-- diff' _ (Const _) = 0
+-- diff' x (Add es) = simplify' $ Add [ diff x e | e <- es]
+-- diff' x (Mul es) = 
+  
+
+integrate :: Symbol -> Expr -> Expr
+integrate = undefined
+
+integrateFrom :: Symbol -> (Expr, Expr) -> Expr -> Expr
+integrateFrom = undefined

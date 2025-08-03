@@ -7,7 +7,7 @@ module SymEngine.Core where
 
 import Data.List (intercalate)
 import Data.Ratio (denominator, numerator)
-import GHC.Natural (Natural)
+import Numeric.Natural (Natural)
 
 type Symbol = String
 
