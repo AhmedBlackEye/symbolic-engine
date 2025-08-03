@@ -109,7 +109,7 @@ simplify' expr@(Pow base expo) = case (base, expo) of
 simplify' (Fun f) = simplifyFun f
   where
     simplifyFun :: Function -> Expr
-    simplifyFun f@(Sin e) = case e of
+    simplifyFun (Sin e) = case e of
       Val 0 -> 0
       Const Pi -> 0
       Mul [Val r, Const Pi]
@@ -117,7 +117,7 @@ simplify' (Fun f) = simplifyFun f
         | isInt ((r * 2 + 1) / 4) -> Val (-1)
         | isInt ((r * 2 - 1) / 4) -> Val 1
       _ -> Fun f
-    simplifyFun f@(Cos e) = case e of
+    simplifyFun (Cos e) = case e of
       Val 0 -> 1
       Const Pi -> Val (-1)
       Mul [Val r, Const Pi] -> simplifyFun $ Sin (Mul [Val (0.5 - r), pi])
@@ -125,7 +125,7 @@ simplify' (Fun f) = simplifyFun f
       --   | isInt ((r * 2 + 1) / 4) ->
       --   | isInt ((r * 2 - 1) / 4) -> Val 1
       _ -> Fun f
-    simplifyFun f@(LogBase base expo) = case (base, expo) of
+    simplifyFun (LogBase base expo) = case (base, expo) of
       -- (1, _) -> undefined
       -- (Val r, _) | r <= 0 -> undefined
       -- (_, Val r) | r <= 0 -> undefined
