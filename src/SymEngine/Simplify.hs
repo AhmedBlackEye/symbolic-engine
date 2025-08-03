@@ -2,6 +2,8 @@
 
 module SymEngine.Simplify (simplify, simplify') where
 
+import Data.Maybe (listToMaybe)
+import Data.Ratio (numerator)
 import SymEngine.Core
 
 mergeWith :: ([Expr] -> [Expr]) -> [Expr] -> [Expr] -> [Expr]
@@ -76,8 +78,7 @@ simplify' (Mul es) = case simplifyProduct es of
         | e == b -> emptyIfOne [simplify' (b ** simplify' (expo + 1))]
       [Pow b expo, e]
         | e == b -> emptyIfOne [simplify' (b ** simplify' (expo + 1))]
-      [Val r, Add es']
-        | isInt r -> [simplify' (Add (map (simplify' . (* Val r)) es'))]
+      [Val r, Add es'] -> [simplify' (Add [simplify' (e * Val r) | e <- es'])]
       [e1, e2]
         | e1 == e2 -> [simplify' (e1 ** 2)]
         | e2 < e1 -> [e2, e1]
@@ -99,26 +100,30 @@ simplify' expr@(Pow base expo) = case (base, expo) of
   (_, 0) -> 1
   (1, _) -> 1
   (e, 1) -> e
-  (Val n, Val (-1)) -> Val (1 / n)
+  (Val r, Val (-1)) -> Val (1 / r)
+  (Val r, Val n) | isInt n -> Val (r ^^ numerator n)
   (Pow r s, n) -> simplify' (r ** simplify' (s * n))
-  (Mul es, Val r) | isInt r -> simplify' (Mul (map (simplify' . (** Val r)) es))
+  (Mul es, Val r) | isInt r -> simplify' $ Mul [simplify' (e ** Val r) | e <- es]
+  (e1, Fun (LogBase e2 e3)) | e1 == e2 -> e3
   _ -> expr
 simplify' (Fun f) = simplifyFun f
   where
     simplifyFun :: Function -> Expr
     simplifyFun f@(Sin e) = case e of
       Val 0 -> 0
+      Const Pi -> 0
       Mul [Val r, Const Pi]
         | isInt r -> 0
         | isInt ((r * 2 + 1) / 4) -> Val (-1)
-        | isInt ((r * 2 - 1) / 4) -> Val (1)
+        | isInt ((r * 2 - 1) / 4) -> Val 1
       _ -> Fun f
     simplifyFun f@(Cos e) = case e of
       Val 0 -> 1
-      Mul [Val r, Const Pi]
-        | isInt r -> 0
-        | isInt ((r * 2 - 1) / 4) -> Val (-1)
-        | isInt ((r * 2 + 1) / 4) -> Val 1
+      Const Pi -> Val (-1)
+      Mul [Val r, Const Pi] -> simplifyFun $ Sin (Mul [Val (0.5 - r), pi])
+      --   | isInt r -> 1
+      --   | isInt ((r * 2 + 1) / 4) ->
+      --   | isInt ((r * 2 - 1) / 4) -> Val 1
       _ -> Fun f
     simplifyFun f@(LogBase base expo) = case (base, expo) of
       -- (1, _) -> undefined
@@ -127,4 +132,18 @@ simplify' (Fun f) = simplifyFun f
       (_, 1) -> 0
       (b1, b2) | b1 == b2 -> 1
       (b1, Pow b2 k) | b1 == b2 -> k
+      (Val r1, Val r2)
+        | Just n <- exactLog r1 r2 -> Val (toRational n)
       _ -> Fun f
+
+-- Basic implementation for now
+-- TODO handle edge cases instead of returning Nothing
+exactLog :: Rational -> Rational -> Maybe Integer
+exactLog base r
+  | base <= 0 || r <= 0 = Nothing
+  | base == 1 = if r == 1 then Just 0 else Nothing
+  | r == 1 = Just 0
+  | otherwise = listToMaybe [k | k <- candidates, base ^^ k == r]
+  where
+    approx = round $ logBase (fromRational base :: Double) (fromRational r)
+    candidates = [approx - 2 .. approx + 2]
