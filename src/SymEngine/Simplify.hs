@@ -1,11 +1,11 @@
 {-# LANGUAGE LambdaCase #-}
 
-module SymEngine.Simplify (simplify, simplify') where
+module SymEngine.Simplify where
 
 import Data.Maybe (listToMaybe)
 import Data.Ratio (numerator)
-import SymEngine.Core
 import Numeric.Natural (Natural)
+import SymEngine.Core
 
 mergeWith :: ([Expr] -> [Expr]) -> [Expr] -> [Expr] -> [Expr]
 mergeWith _ ps [] = ps
@@ -156,21 +156,41 @@ exactLog base r
 -------------------------------- Calculus --------------------------------
 
 diffN :: Symbol -> Natural -> Expr -> Expr
-diffN = undefined
+diffN x n e = foldl (const . diff x) e [1..n]
+
+diff :: Symbol -> Expr -> Expr
+diff x = simplify . diff' x 
 
 diff' :: Symbol -> Expr -> Expr
-diff' = undefined
--- diff' _ (Val _) = 0
--- diff' x (Var y)
---   | x == y = 1
---   | otherwise = 0
--- diff' _ (Const _) = 0
--- diff' x (Add es) = simplify' $ Add [ diff x e | e <- es]
--- diff' x (Mul es) = 
-  
+diff' _ (Val _) = 0
+diff' x (Var y)
+  | x == y = 1
+  | otherwise = 0
+diff' _ (Const _) = 0
+diff' x (Add es) = Add [diff' x e | e <- es]
+diff' x (Mul es) = Add [Mul (take i es ++ diff' x e : drop (i + 1) es) | (i, e) <- zip [0 ..] es]
+diff' x e@(Pow v w) = left + right
+  where 
+    left = diff' x v * w *  v ** (w - 1) 
+    right = diff' x w * e * log v
+diff' x (DerivN y n e)= diff' x (diffN y n e)
+diff' x (Integ y range e) = case range of 
+  Just (a, b) -> diff' x (integrateFrom' y (a, b) e)
+  Nothing 
+    | x == y -> e 
+    | otherwise -> diff' x (integrate y e)
+diff' x (Fun f) = case f of
+  Sin e -> cos e * diff' x e
+  Cos e -> (-1) * sin e * diff' x e
+  LogBase v w -> case v of 
+    Const E -> diff' x w / w
+    _ -> diff' x (log w / log v)
 
 integrate :: Symbol -> Expr -> Expr
 integrate = undefined
+
+integrateFrom' :: Symbol -> (Expr, Expr) -> Expr -> Expr
+integrateFrom' = undefined
 
 integrateFrom :: Symbol -> (Expr, Expr) -> Expr -> Expr
 integrateFrom = undefined
