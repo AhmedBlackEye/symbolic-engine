@@ -64,10 +64,10 @@ simplify' (Mul es) = case simplifyProduct es of
   es' -> Mul es'
   where
     simplifyProduct :: [Expr] -> [Expr]
-    simplifyProduct = \case
+    simplifyProduct exprs
+      | Val 0 `elem` exprs = [0]
+    simplifyProduct exprs = case exprs of
       [Val r1, Val r2] -> emptyIfOne [Val (r1 * r2)]
-      [0, _] -> [0]
-      [_, 0] -> [0]
       [1, e] -> [e]
       [e, 1] -> [e]
       [Mul es1, Mul es2] -> mergeProduct es1 es2

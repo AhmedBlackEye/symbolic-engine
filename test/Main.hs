@@ -110,7 +110,9 @@ multiplicationTests =
       testCase "multiple one multiplications" $
         simplify (x * 1 * 1 * y) --> simplify (x * y),
       testCase "mixed coefficients" $
-        simplify (2 * x * 3 * y) --> simplify (6 * x * y)
+        simplify (2 * x * 3 * y) --> simplify (6 * x * y),
+      testCase "zero at beginging" $
+        simplify (0 * a * b) --> 0
     ]
 
 -- Power rule tests
