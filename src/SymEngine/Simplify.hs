@@ -1,4 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE TupleSections #-}
 
 module SymEngine.Simplify where
 
@@ -189,8 +190,52 @@ diff' x (Fun f) = case f of
 integrate :: Symbol -> Expr -> Expr
 integrate = undefined
 
+-- constRule :: Symbol -> Expr -> Maybe Expr
+-- constRule x e
+--   | isFreeOf x e = Just e
+--   | otherwise  = Nothing
+
+-- linearRule :: Symbol -> Expr -> Maybe (Expr, Expr)
+-- linearRule _ e@(Val _) = Just (0, e)
+-- linearRule _ e@(Const _) = Just (0, e)
+-- linearRule x e@(Var y)
+--   | x == y = Just (1, 0)
+--   | otherwise = Just (0, e)
+-- linearRule x e@(Add es) = do 
+--   f <- linearRule x (head es)
+--   r <- linearRule x (simplify (e - head es))
+--   pure (simplify (fst f + fst r), simplify (snd f + snd r))
+-- linearRule x e@(Mul _)
+--   | isFreeOf x e = Just (0, e)
+--   | isFreeOf x e' = Just (e', 0)
+--   | otherwise = Nothing
+--   where 
+--     e' = simplify (e / Var x)
+-- linearRule x e = (0,) <$> constRule x e
+
+
+
+-- isSinRule :: Symbol -> Expr -> Maybe Expr
+-- isSinRule x (Sin e) = 
+
 integrateFrom' :: Symbol -> (Expr, Expr) -> Expr -> Expr
 integrateFrom' = undefined
 
 integrateFrom :: Symbol -> (Expr, Expr) -> Expr -> Expr
 integrateFrom = undefined
+
+isFreeOf :: Symbol -> Expr -> Bool
+isFreeOf _ (Val _) = True
+isFreeOf _ (Const _) = True
+isFreeOf x (Var y)
+  | x == y = False
+  | otherwise = True
+isFreeOf x (Add es) = all (isFreeOf x) es 
+isFreeOf x (Mul es) = all (isFreeOf x) es 
+isFreeOf x (Pow v w) = isFreeOf x v && isFreeOf x w
+isFreeOf x (DerivN _ _ e) = isFreeOf x e
+isFreeOf x (Integ _ _ e) = isFreeOf x e
+isFreeOf x (Fun f) = case f of
+  Sin e -> isFreeOf x e
+  Cos e -> isFreeOf x e
+  LogBase v w -> isFreeOf x v && isFreeOf x w
